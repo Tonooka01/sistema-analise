@@ -8,11 +8,30 @@ Colunas Despesas: C_digo, Destinado, CPF_CNPJ, Descri_o, Plano_de_contas,
 """
 
 import sqlite3
+import json as _json
 import traceback
 from flask import Blueprint, jsonify, request, current_app
-from flask_login import login_required
+from flask_login import login_required, current_user
 
 cashflow_bp = Blueprint('cashflow_bp', __name__)
+
+
+@cashflow_bp.before_request
+def _require_cashflow_access():
+    if not current_user.is_authenticated:
+        return jsonify({"error": "Não autenticado"}), 401
+    if current_user.username == 'admin':
+        return None
+    raw = getattr(current_user, 'permissions', None)
+    if raw is None:
+        return None
+    try:
+        perm_list = _json.loads(raw) if isinstance(raw, str) else (raw or [])
+    except Exception:
+        perm_list = []
+    if 'cashflow' not in perm_list:
+        return jsonify({"error": "Sem acesso ao módulo Fluxo de Caixa"}), 403
+    return None
 
 
 def get_db():

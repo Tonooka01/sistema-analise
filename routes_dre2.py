@@ -4,6 +4,7 @@ Importação via upload de arquivo Excel (qualquer nome).
 """
 
 import io
+import json as _json
 import sqlite3
 import traceback
 from flask import Blueprint, jsonify, request
@@ -14,6 +15,24 @@ from logger import get_logger
 logger = get_logger(__name__)
 
 dre2_bp = Blueprint('dre2', __name__)
+
+
+@dre2_bp.before_request
+def _require_dre2_access():
+    if not current_user.is_authenticated:
+        return jsonify({"error": "Não autenticado"}), 401
+    if current_user.username == 'admin':
+        return None
+    raw = getattr(current_user, 'permissions', None)
+    if raw is None:
+        return None
+    try:
+        perm_list = _json.loads(raw) if isinstance(raw, str) else (raw or [])
+    except Exception:
+        perm_list = []
+    if 'dre2' not in perm_list:
+        return jsonify({"error": "Sem acesso ao módulo Gestão Financeira"}), 403
+    return None
 
 
 # ---------------------------------------------------------------------------

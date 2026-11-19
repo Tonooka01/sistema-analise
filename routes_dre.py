@@ -4,18 +4,37 @@ Blueprint para DRE — Demonstração do Resultado do Exercício.
 """
 
 import io
+import json as _json
 import math
 import sqlite3
 from datetime import datetime as dt
 
 from flask import Blueprint, jsonify, request, current_app
-from flask_login import login_required
+from flask_login import login_required, current_user
 
 from logger import get_logger
 
 logger = get_logger(__name__)
 
 dre_bp = Blueprint('dre_bp', __name__)
+
+
+@dre_bp.before_request
+def _require_dre_access():
+    if not current_user.is_authenticated:
+        return jsonify({"error": "Não autenticado"}), 401
+    if current_user.username == 'admin':
+        return None
+    raw = getattr(current_user, 'permissions', None)
+    if raw is None:
+        return None
+    try:
+        perm_list = _json.loads(raw) if isinstance(raw, str) else (raw or [])
+    except Exception:
+        perm_list = []
+    if 'dre' not in perm_list:
+        return jsonify({"error": "Sem acesso ao módulo DRE"}), 403
+    return None
 
 
 def get_db():

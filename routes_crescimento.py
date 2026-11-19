@@ -5,14 +5,33 @@ Crescimento Analítico: projeção de crescimento + mapa de calor (heatmap por c
 
 import sqlite3
 import io
+import json as _json
 import zipfile
 from datetime import date
 from flask import Blueprint, jsonify, request, current_app, send_file
-from flask_login import login_required
+from flask_login import login_required, current_user
 from logger import get_logger
 
 crescimento_bp = Blueprint('crescimento_bp', __name__)
 logger = get_logger(__name__)
+
+
+@crescimento_bp.before_request
+def _require_crescimento_access():
+    if not current_user.is_authenticated:
+        return jsonify({"error": "Não autenticado"}), 401
+    if current_user.username == 'admin':
+        return None
+    raw = getattr(current_user, 'permissions', None)
+    if raw is None:
+        return None
+    try:
+        perm_list = _json.loads(raw) if isinstance(raw, str) else (raw or [])
+    except Exception:
+        perm_list = []
+    if 'crescimento' not in perm_list:
+        return jsonify({"error": "Sem acesso ao módulo Crescimento Analítico"}), 403
+    return None
 
 # IDs numéricos de cidade do IXC → "Nome - UF" (tabela relatorio 30)
 _CIDADE_NOME = {
