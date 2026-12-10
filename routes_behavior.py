@@ -1434,7 +1434,7 @@ def api_behavior_bloqueio_manual():
                 COALESCE(CLI.WhatsApp, CLI.Telefone_celular, CLI.Telefone, '')              AS whatsapp,
                 COALESCE(CLI.Telefone, '')                                                  AS telefone,
                 COALESCE(AC.snooze_ate, '')                                                 AS snooze_ate,
-                COALESCE(AC.ultima_acao, '')                                                AS ultima_acao,
+                COALESCE(AC.tipo_acao, '')                                                  AS ultima_acao,
                 COALESCE(AC.observacao, '')                                                 AS observacao
             FROM Contratos C
             LEFT JOIN Logins L ON L.ID_contrato = C.ID
@@ -1447,7 +1447,11 @@ def api_behavior_bloqueio_manual():
                 GROUP BY ID_Contrato_Recorrente
             ) FAT ON FAT.ID_Contrato_Recorrente = C.ID
             LEFT JOIN Clientes CLI ON CLI.Raz_o_social = C.Cliente
-            LEFT JOIN Acompanhamento_Clientes AC ON AC.contrato_id = C.ID
+            LEFT JOIN (
+                SELECT contrato_id, snooze_ate, tipo_acao, observacao
+                FROM Acompanhamento_Clientes
+                WHERE id IN (SELECT MAX(id) FROM Acompanhamento_Clientes GROUP BY contrato_id)
+            ) AC ON AC.contrato_id = C.ID
             WHERE {where}
             GROUP BY C.ID
             {having_clause}
