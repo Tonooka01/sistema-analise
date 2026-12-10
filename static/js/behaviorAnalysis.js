@@ -189,6 +189,9 @@ export function handleBehaviorTabChange(tabName) {
             case 'alertas_acao':
                 renderAlertasAcaoTab();
                 break;
+            case 'bloqueio_manual':
+                renderBloqueioManualTab();
+                break;
             case 'motivos_canc':
                 renderMotivosCancTab();
                 break;
@@ -3270,6 +3273,241 @@ async function renderAlertasAcaoTab() {
     window._alertaRefresh = () => fetchAndRenderAlertaTable(_alertaCurrentPage);
     await fetchAndRenderAlertaTable(1);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TAB: Bloqueio Manual
+// ─────────────────────────────────────────────────────────────────────────────
+async function renderBloqueioManualTab() {
+    const tabContent = document.getElementById('tab-content-bloqueio_manual');
+    if (!tabContent) return;
+
+    let _bmPage = 1;
+    let _bmFilters = { city: '', cliente: '', faixa: '' };
+
+    const FAIXA_LABEL = { '': 'Todos', sem_divida: 'Sem dívida', com_divida: '1–6 faturas', critico: '7+ faturas' };
+
+    tabContent.innerHTML = `
+        <div id="bm-kpi-row" class="summary-cards-container mb-4" style="border-bottom:none;padding-bottom:0;"></div>
+        <div style="position:relative;">
+        <div class="flex flex-wrap justify-center gap-4 mb-4 items-end" style="padding-right:110px;">
+            <div>
+                <label class="text-sm font-medium text-gray-700 mr-1">Cliente:</label>
+                <input type="text" id="bmClienteFilter" placeholder="Nome do cliente..."
+                    class="py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none sm:text-sm min-w-[200px]">
+            </div>
+            <div>
+                <label class="text-sm font-medium text-gray-700 mr-1">Cidade:</label>
+                <select id="bmCityFilter" class="py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none sm:text-sm min-w-[160px]">
+                    <option value="">Todas</option>
+                </select>
+            </div>
+            <div>
+                <label class="text-sm font-medium text-gray-700 mr-1">Situação:</label>
+                <select id="bmFaixaFilter" class="py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none sm:text-sm">
+                    <option value="">Todos</option>
+                    <option value="sem_divida">Sem dívida</option>
+                    <option value="com_divida">1–6 faturas</option>
+                    <option value="critico">7+ faturas (Crítico)</option>
+                </select>
+            </div>
+            <button id="btnFilterBm" class="bg-blue-600 text-white px-5 py-2 rounded-lg shadow-md hover:bg-blue-700 transition font-semibold text-sm h-10">Filtrar</button>
+        </div>
+        <button id="btnExportBm"
+            style="position:absolute;top:0;right:0;background:#16a34a;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.15);white-space:nowrap;"
+            title="Exportar para Excel">↓ Excel</button>
+        </div>
+        <div id="bm-table-area"></div>
+    `;
+
+    async function fetchAndRenderBmTable(page) {
+        _bmPage = page;
+        const container = document.getElementById('bm-table-area');
+        if (!container) return;
+        container.innerHTML = '<div class="loading-spinner"></div>';
+
+        const rowsPerPage = 50;
+        const offset = (page - 1) * rowsPerPage;
+        const p = new URLSearchParams({ city: _bmFilters.city, cliente: _bmFilters.cliente, faixa: _bmFilters.faixa, limit: rowsPerPage, offset });
+
+        try {
+            const response = await fetch(`${state.API_BASE_URL}/api/behavior/bloqueio_manual?${p}`);
+            if (!response.ok) throw new Error(await utils.handleFetchError(response, 'Erro ao carregar bloqueio manual.'));
+            const result = await response.json();
+
+            // KPIs
+            const kpiRow = document.getElementById('bm-kpi-row');
+            if (kpiRow && result.kpis && page === 1) {
+                const k = result.kpis;
+                const fmtVal = v => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                kpiRow.innerHTML = `
+                    <div class="summary-card" style="border-left:4px solid #64748b;">
+                        <div class="summary-card-title">Total Bloqueados</div>
+                        <div class="summary-card-value" style="color:#64748b;">${k.total || 0}</div>
+                    </div>
+                    <div class="summary-card" style="border-left:4px solid #0284c7;">
+                        <div class="summary-card-title">Sem dívida</div>
+                        <div class="summary-card-value" style="color:#0284c7;">${k.sem_divida || 0}</div>
+                        <div class="summary-card-subtitle">Verificar bloqueio</div>
+                    </div>
+                    <div class="summary-card" style="border-left:4px solid #f97316;">
+                        <div class="summary-card-title">1–6 faturas</div>
+                        <div class="summary-card-value" style="color:#f97316;">${k.com_divida || 0}</div>
+                        <div class="summary-card-subtitle">Negociação ativa</div>
+                    </div>
+                    <div class="summary-card" style="border-left:4px solid #dc2626;">
+                        <div class="summary-card-title">7+ faturas</div>
+                        <div class="summary-card-value" style="color:#dc2626;">${k.critico || 0}</div>
+                        <div class="summary-card-subtitle">Cancelar / retirar</div>
+                    </div>
+                    <div class="summary-card" style="border-left:4px solid #7c3aed;min-width:160px;">
+                        <div class="summary-card-title">Total em aberto</div>
+                        <div class="summary-card-value" style="color:#7c3aed;font-size:1rem;">${fmtVal(k.total_vencido)}</div>
+                    </div>
+                `;
+            }
+
+            // Cidade filter
+            const cityFilter = document.getElementById('bmCityFilter');
+            if (cityFilter && result.cities?.length && cityFilter.options.length <= 1) {
+                utils.populateCityFilter(cityFilter, result.cities, _bmFilters.city);
+            }
+
+            const n = result.total || 0;
+            const totalPages = Math.ceil(n / rowsPerPage);
+
+            let tableHtml = '<p class="text-center text-gray-500 mt-4">Nenhum cliente encontrado.</p>';
+            if (result.data?.length > 0) {
+                const rows = result.data.map((r, i) => {
+                    const fatStyle = r.fat_vencidas >= 7 ? 'color:#dc2626;font-weight:700;' : r.fat_vencidas >= 1 ? 'color:#ea580c;font-weight:600;' : 'color:#059669;';
+                    const cxText  = r.dias_sem_cx != null ? `${r.dias_sem_cx}d` : '—';
+                    const cxStyle = r.dias_sem_cx > 60 ? 'color:#dc2626;' : r.dias_sem_cx > 30 ? 'color:#ea580c;' : '';
+                    const valText = r.valor_vencido > 0 ? `R$ ${Number(r.valor_vencido).toLocaleString('pt-BR', {minimumFractionDigits:2})}` : '—';
+                    const badge   = r.fat_vencidas >= 7
+                        ? '<span style="padding:2px 7px;border-radius:999px;font-size:.68rem;font-weight:700;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;">Crítico</span>'
+                        : r.fat_vencidas >= 1
+                        ? '<span style="padding:2px 7px;border-radius:999px;font-size:.68rem;font-weight:700;background:#ffedd5;color:#9a3412;border:1px solid #fed7aa;">Com dívida</span>'
+                        : '<span style="padding:2px 7px;border-radius:999px;font-size:.68rem;font-weight:700;background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;">Sem dívida</span>';
+                    const wpp = r.whatsapp || r.telefone || '';
+                    const wppBtn = wpp
+                        ? `<a href="https://wa.me/55${wpp.replace(/\D/g,'')}" target="_blank" onclick="event.stopPropagation()"
+                            style="display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:5px;background:#dcfce7;color:#15803d;font-size:.7rem;font-weight:600;text-decoration:none;border:1px solid #bbf7d0;">
+                            💬 WhatsApp</a>`
+                        : '—';
+                    const rowBg = i % 2 === 0 ? '#fff' : '#f8fafc';
+                    return `<tr data-contrato="${r.contrato}" style="background:${rowBg};border-bottom:1px solid #f1f5f9;cursor:pointer;" title="Clique para ver detalhes">
+                        <td style="padding:6px 10px;font-size:.78rem;color:#6b7280;">${(page-1)*rowsPerPage+i+1}</td>
+                        <td style="padding:6px 10px;font-size:.78rem;font-family:monospace;">#${r.contrato||''}</td>
+                        <td style="padding:6px 10px;font-size:.8rem;font-weight:500;">${esc(r.cliente)||''}</td>
+                        <td style="padding:6px 10px;font-size:.78rem;">${esc(r.cidade)||''}</td>
+                        <td style="padding:6px 10px;">${badge}</td>
+                        <td style="padding:6px 10px;font-size:.78rem;${fatStyle}">${r.fat_vencidas||0}</td>
+                        <td style="padding:6px 10px;font-size:.78rem;${r.valor_vencido>0?'color:#dc2626;':''}">${valText}</td>
+                        <td style="padding:6px 10px;font-size:.78rem;${cxStyle}">${cxText}</td>
+                        <td style="padding:6px 10px;font-size:.75rem;">${r.dias_cliente!=null?r.dias_cliente+'d':'—'}</td>
+                        <td style="padding:6px 10px;">${wppBtn}</td>
+                    </tr>`;
+                }).join('');
+
+                tableHtml = `
+                    <div style="overflow-x:auto;">
+                        <table style="width:100%;border-collapse:collapse;font-size:.82rem;">
+                            <thead><tr style="background:#f1f5f9;border-bottom:2px solid #e2e8f0;position:sticky;top:0;">
+                                <th style="padding:8px 10px;text-align:left;">#</th>
+                                <th style="padding:8px 10px;text-align:left;">Contrato</th>
+                                <th style="padding:8px 10px;text-align:left;">Cliente</th>
+                                <th style="padding:8px 10px;text-align:left;">Cidade</th>
+                                <th style="padding:8px 10px;text-align:left;">Situação</th>
+                                <th style="padding:8px 10px;text-align:left;">Fat. Vencidas</th>
+                                <th style="padding:8px 10px;text-align:left;">Valor Vencido</th>
+                                <th style="padding:8px 10px;text-align:left;">Sem Conexão</th>
+                                <th style="padding:8px 10px;text-align:left;">Dias Cliente</th>
+                                <th style="padding:8px 10px;text-align:left;">Contato</th>
+                            </tr></thead>
+                            <tbody>${rows}</tbody>
+                        </table>
+                    </div>`;
+            }
+
+            let paginationHtml = '';
+            if (totalPages > 1) {
+                paginationHtml = `
+                    <div class="pagination-controls flex justify-center items-center gap-2 mt-4">
+                        <button class="bm-page-btn bg-gray-200 px-3 py-1 rounded disabled:opacity-50"
+                                data-page="${page-1}" ${page<=1?'disabled':''}>Anterior</button>
+                        <span class="text-sm text-gray-500">Página ${page} de ${totalPages} · ${n.toLocaleString('pt-BR')} registros</span>
+                        <button class="bm-page-btn bg-blue-500 text-white px-3 py-1 rounded disabled:opacity-50"
+                                data-page="${page+1}" ${page>=totalPages?'disabled':''}>Próxima</button>
+                    </div>`;
+            } else if (n > 0) {
+                paginationHtml = `<p class="text-sm text-gray-400 mt-2 text-center">${n.toLocaleString('pt-BR')} registros</p>`;
+            }
+
+            container.innerHTML = `<div class="border rounded-lg overflow-hidden"><div style="overflow-y:auto;max-height:560px;">${tableHtml}</div></div>${paginationHtml}`;
+            container.querySelectorAll('.bm-page-btn').forEach(btn => {
+                btn.addEventListener('click', () => fetchAndRenderBmTable(parseInt(btn.dataset.page)));
+            });
+
+        } catch (err) {
+            const c = document.getElementById('bm-table-area');
+            if (c) c.innerHTML = `<p class="text-red-500 p-4">${err.message}</p>`;
+        }
+    }
+
+    tabContent.querySelector('#btnFilterBm').addEventListener('click', () => {
+        _bmFilters.city    = document.getElementById('bmCityFilter')?.value || '';
+        _bmFilters.cliente = document.getElementById('bmClienteFilter')?.value.trim() || '';
+        _bmFilters.faixa   = document.getElementById('bmFaixaFilter')?.value || '';
+        fetchAndRenderBmTable(1);
+    });
+
+    tabContent.querySelector('#bmClienteFilter').addEventListener('keydown', e => {
+        if (e.key === 'Enter') tabContent.querySelector('#btnFilterBm').click();
+    });
+
+    tabContent.addEventListener('click', e => {
+        const tr = e.target.closest('tr[data-contrato]');
+        if (tr && typeof showClientDetail === 'function') showClientDetail(tr.dataset.contrato);
+    });
+
+    tabContent.querySelector('#btnExportBm').addEventListener('click', async () => {
+        const btn = tabContent.querySelector('#btnExportBm');
+        btn.textContent = '⏳ Exportando…';
+        btn.disabled = true;
+        try {
+            const p = new URLSearchParams({ city: _bmFilters.city, cliente: _bmFilters.cliente, faixa: _bmFilters.faixa, limit: 9999, offset: 0 });
+            const resp = await fetch(`${state.API_BASE_URL}/api/behavior/bloqueio_manual?${p}`);
+            if (!resp.ok) throw new Error('Erro ao buscar dados');
+            const result = await resp.json();
+            const rows = (result.data || []).map((r, i) => ({
+                '#':              i + 1,
+                'Contrato':       r.contrato,
+                'Cliente':        r.cliente,
+                'Cidade':         r.cidade,
+                'Fat. Vencidas':  r.fat_vencidas,
+                'Valor Vencido':  r.valor_vencido,
+                'Sem Conexão (d)':r.dias_sem_cx || '',
+                'Dias Cliente':   r.dias_cliente || '',
+                'WhatsApp':       r.whatsapp || '',
+                'Telefone':       r.telefone || '',
+                'Última Ação':    r.ultima_acao || '',
+                'Em Soneca até':  r.snooze_ate || '',
+            }));
+            const ws = XLSX.utils.json_to_sheet(rows);
+            ws['!cols'] = [{wch:4},{wch:10},{wch:30},{wch:18},{wch:12},{wch:14},{wch:14},{wch:12},{wch:16},{wch:16},{wch:20},{wch:14}];
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Bloqueio Manual');
+            XLSX.writeFile(wb, `bloqueio_manual_${new Date().toISOString().slice(0,10)}.xlsx`);
+        } catch(e) {
+            alert('Erro ao exportar: ' + e.message);
+        } finally {
+            btn.textContent = '↓ Excel';
+            btn.disabled = false;
+        }
+    });
+
+    await fetchAndRenderBmTable(1);
+}
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TAB: Retorno

@@ -334,6 +334,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const _BEHAVIOR_TABS = [
         { id: 'dashboard_trabalho', label: 'Dashboard de Trabalho' },
         { id: 'alertas_acao',       label: 'Alertas de Ação' },
+        { id: 'bloqueio_manual',    label: 'Bloqueio Manual' },
         { id: 'acoes',              label: 'Plano de Ações' },
         { id: 'retorno',            label: 'Retorno' },
         { id: 'atendimentos',       label: 'Atendimentos' },
@@ -357,7 +358,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
 
     const _BEHAVIOR_GROUPS = [
-        { label: '📋 Atendimento',       ids: ['dashboard_trabalho','alertas_acao','acoes','retorno','atendimentos','acompanhamento','perfil_pagamento'] },
+        { label: '📋 Atendimento',       ids: ['dashboard_trabalho','alertas_acao','bloqueio_manual','acoes','retorno','atendimentos','acompanhamento','perfil_pagamento'] },
         { label: '❌ Cancelamento',       ids: ['churn','preditiva','sazonalidade_canc','motivos_canc','padrao_pre_canc'] },
         { label: '📡 Rede & Qualidade',  ids: ['qualidade','sem_conexao','inatividade','causa_queda','temporal_suporte'] },
         { label: '💰 Financeiro & Planos', ids: ['financeiro_ativo','risco_plano'] },

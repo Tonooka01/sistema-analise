@@ -91,6 +91,7 @@ _TAB_ROUTE_KEYS = {
     '/signal_causes':             'causa_queda',
     '/contact_list':              'lista_retencao',
     '/action_alerts':             'alertas_acao',
+    '/bloqueio_manual':           'bloqueio_manual',
     '/canc_reasons':              'motivos_canc',
     '/pre_canc_behavior':         'padrao_pre_canc',
     '/lifecycle_risk':            'lifecycle_risk',
@@ -1287,6 +1288,8 @@ def api_behavior_sem_conexao():
 
         conds  = ["C.Status_contrato = 'Ativo'",
                   "C.Status_acesso != 'Desativado'",
+                  "C.Status_acesso != 'Bloqueio Manual'",
+                  "L.Ativo = 'S'",
                   "L.ltima_conex_o_final IS NOT NULL",
                   "L.ltima_conex_o_final != ''",
                   "L.ltima_conex_o_final NOT LIKE '0000%'"]
@@ -1383,6 +1386,110 @@ def api_behavior_sem_conexao():
         return jsonify({'error': str(e)}), 500
     finally:
         conn.close()
+
+
+@behavior_bp.route('/bloqueio_manual')
+@login_required
+def api_behavior_bloqueio_manual():
+    conn = get_db()
+    try:
+        city      = request.args.get('city',    '').strip()
+        cliente_q = request.args.get('cliente', '').strip()
+        faixa     = request.args.get('faixa',   '').strip()
+        limit     = request.args.get('limit',  100, type=int)
+        offset    = request.args.get('offset',   0, type=int)
+
+        conds  = ["C.Status_contrato = 'Ativo'", "C.Status_acesso = 'Bloqueio Manual'"]
+        params = []
+
+        if city:
+            conds.append("C.Cidade = ?"); params.append(city)
+        if cliente_q:
+            conds.append("C.Cliente LIKE ?"); params.append(f"%{cliente_q}%")
+
+        where = " AND ".join(conds)
+
+        having_clause = ""
+        having_params = []
+        if faixa == 'sem_divida':
+            having_clause = "HAVING fat_vencidas = 0"
+        elif faixa == 'com_divida':
+            having_clause = "HAVING fat_vencidas BETWEEN 1 AND 6"
+        elif faixa == 'critico':
+            having_clause = "HAVING fat_vencidas >= 7"
+
+        base_q = f"""
+            SELECT
+                C.ID                                                                        AS contrato,
+                C.Cliente                                                                   AS cliente,
+                C.Cidade                                                                    AS cidade,
+                C.Status_acesso                                                             AS status_acesso,
+                C.Data_ativa_o                                                              AS data_ativacao,
+                CAST(julianday('now') - julianday(C.Data_ativa_o) AS INTEGER)               AS dias_cliente,
+                MAX(L.ltima_conex_o_final)                                                  AS ultima_conexao,
+                CASE WHEN MAX(L.ltima_conex_o_final) IS NOT NULL
+                     THEN CAST(julianday('now') - julianday(MAX(L.ltima_conex_o_final)) AS INTEGER)
+                     ELSE NULL END                                                           AS dias_sem_cx,
+                COALESCE(FAT.fat_vencidas, 0)                                               AS fat_vencidas,
+                COALESCE(FAT.valor_vencido, 0.0)                                            AS valor_vencido,
+                COALESCE(CLI.WhatsApp, CLI.Telefone_celular, CLI.Telefone, '')              AS whatsapp,
+                COALESCE(CLI.Telefone, '')                                                  AS telefone,
+                COALESCE(AC.snooze_ate, '')                                                 AS snooze_ate,
+                COALESCE(AC.ultima_acao, '')                                                AS ultima_acao,
+                COALESCE(AC.observacao, '')                                                 AS observacao
+            FROM Contratos C
+            LEFT JOIN Logins L ON L.ID_contrato = C.ID
+            LEFT JOIN (
+                SELECT ID_Contrato_Recorrente,
+                       COUNT(CASE WHEN Status = 'A receber' AND Vencimento < date('now') THEN 1 END)       AS fat_vencidas,
+                       ROUND(SUM(CASE WHEN Status = 'A receber' AND Vencimento < date('now')
+                                      THEN COALESCE(Valor_aberto, 0) ELSE 0 END), 2)                      AS valor_vencido
+                FROM Contas_a_Receber
+                GROUP BY ID_Contrato_Recorrente
+            ) FAT ON FAT.ID_Contrato_Recorrente = C.ID
+            LEFT JOIN Clientes CLI ON CLI.Raz_o_social = C.Cliente
+            LEFT JOIN Acompanhamento_Clientes AC ON AC.contrato_id = C.ID
+            WHERE {where}
+            GROUP BY C.ID
+            {having_clause}
+        """
+
+        snooze_q = f"SELECT * FROM ({base_q}) WHERE (snooze_ate = '' OR snooze_ate IS NULL OR snooze_ate <= date('now'))"
+        all_p    = tuple(params) + tuple(having_params)
+
+        total = conn.execute(f"SELECT COUNT(*) FROM ({snooze_q})", all_p).fetchone()[0]
+
+        kpis_row = conn.execute(f"""
+            SELECT
+                COUNT(*)                                                     AS total,
+                SUM(CASE WHEN fat_vencidas = 0           THEN 1 ELSE 0 END) AS sem_divida,
+                SUM(CASE WHEN fat_vencidas BETWEEN 1 AND 6 THEN 1 ELSE 0 END) AS com_divida,
+                SUM(CASE WHEN fat_vencidas >= 7          THEN 1 ELSE 0 END) AS critico,
+                ROUND(SUM(valor_vencido), 2)                                 AS total_vencido
+            FROM ({base_q})
+        """, tuple(params)).fetchone()
+
+        cities = [r[0] for r in conn.execute(
+            f"SELECT DISTINCT cidade FROM ({base_q}) WHERE cidade IS NOT NULL ORDER BY cidade",
+            tuple(params)
+        ).fetchall()]
+
+        rows = conn.execute(
+            snooze_q + " ORDER BY fat_vencidas DESC, dias_sem_cx DESC NULLS LAST LIMIT ? OFFSET ?",
+            all_p + (limit, offset)
+        ).fetchall()
+
+        return jsonify({
+            'total':  total,
+            'kpis':   dict(kpis_row) if kpis_row else {},
+            'cities': cities,
+            'data':   [dict(r) for r in rows],
+        })
+    except Exception as e:
+        current_app.logger.error(str(e))
+        return jsonify({'error': 'Erro interno do servidor.'}), 500
+    finally:
+        if conn: conn.close()
 
 
 @behavior_bp.route('/signal_clients')

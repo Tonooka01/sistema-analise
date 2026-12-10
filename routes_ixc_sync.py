@@ -770,9 +770,6 @@ def _sync_logins(conn, token, log, since=None):
     log.append(f"→ Logins ({modo})...")
 
     params = {
-        'qtype':     'radusuarios.ativo',
-        'query':     'S',
-        'oper':      '=',
         'sortname':  'radusuarios.ultima_atualizacao',
         'sortorder': 'asc'
     }
