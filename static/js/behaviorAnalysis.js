@@ -3196,7 +3196,7 @@ async function renderAlertasAcaoTab() {
 
     tabContent.addEventListener('click', (e) => {
         const tr = e.target.closest('tr[data-contrato]');
-        if (tr && typeof showClientDetail === 'function') showClientDetail(tr.dataset.contrato);
+        if (tr && typeof showClientDetail === 'function') showClientDetail(tr.dataset.contrato, 'alertas_acao');
     });
 
     // Export Excel
@@ -3466,7 +3466,7 @@ async function renderBloqueioManualTab() {
 
     tabContent.addEventListener('click', e => {
         const tr = e.target.closest('tr[data-contrato]');
-        if (tr && typeof showClientDetail === 'function') showClientDetail(tr.dataset.contrato);
+        if (tr && typeof showClientDetail === 'function') showClientDetail(tr.dataset.contrato, 'bloqueio_manual');
     });
 
     tabContent.querySelector('#btnExportBm').addEventListener('click', async () => {

@@ -978,6 +978,7 @@ button.sb-item{border:none;background:none;width:100%;font-family:inherit;displa
         <p class="text-xs font-medium uppercase tracking-widest" style="color:rgba(255,255,255,.6);">Contrato #<span id="cdp-id">—</span></p>
         <h2 id="cdp-nome" class="font-extrabold leading-snug mt-0.5 truncate" style="font-size:1.15rem;color:#fff;letter-spacing:.01em;text-shadow:0 1px 3px rgba(0,0,0,.35);"></h2>
         <p id="cdp-cidade" class="text-xs mt-0.5" style="color:rgba(255,255,255,.55);"></p>
+        <span id="cdp-source-badge" style="display:none;margin-top:5px;font-size:0.68rem;font-weight:700;letter-spacing:.04em;padding:2px 8px;border-radius:999px;"></span>
       </div>
     </div>
     <button onclick="closeClientDetail()" title="Fechar"
@@ -1586,11 +1587,29 @@ async function _cdpRenderMensagens(c, s, cl) {
   });
 }
 
-function showClientDetail(contratoId) {
+const _CDP_SOURCES = {
+  bloqueio_manual: { label: '🔒 BLOQUEIO MANUAL', bg: 'rgba(234,88,12,.85)',  color: '#fff' },
+  alertas_acao:    { label: '⚠️ ALERTAS DE AÇÃO', bg: 'rgba(220,38,38,.75)',  color: '#fff' },
+  sem_conexao:     { label: '📡 SEM CONEXÃO',      bg: 'rgba(37,99,235,.75)', color: '#fff' },
+};
+let _cdpCurrentSource = null;
+
+function showClientDetail(contratoId, source) {
+  _cdpCurrentSource = source || null;
   // Reset
   document.getElementById('cdp-id').textContent    = contratoId;
   document.getElementById('cdp-nome').textContent   = 'Carregando…';
   document.getElementById('cdp-cidade').textContent = '';
+  const srcBadge = document.getElementById('cdp-source-badge');
+  if (_cdpCurrentSource && _CDP_SOURCES[_cdpCurrentSource]) {
+    const s = _CDP_SOURCES[_cdpCurrentSource];
+    srcBadge.textContent = s.label;
+    srcBadge.style.background = s.bg;
+    srcBadge.style.color = s.color;
+    srcBadge.style.display = 'inline-block';
+  } else {
+    srcBadge.style.display = 'none';
+  }
   document.getElementById('cdp-loading').classList.remove('hidden');
   document.getElementById('cdp-content').classList.add('hidden');
   document.getElementById('cdp-header').style.background = '#1e3a5f';
