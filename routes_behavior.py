@@ -1389,7 +1389,6 @@ def api_behavior_sem_conexao():
 
 
 @behavior_bp.route('/bloqueio_manual')
-@login_required
 def api_behavior_bloqueio_manual():
     conn = get_db()
     try:
