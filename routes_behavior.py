@@ -1292,7 +1292,9 @@ def api_behavior_sem_conexao():
                   "L.Ativo = 'S'",
                   "L.ltima_conex_o_final IS NOT NULL",
                   "L.ltima_conex_o_final != ''",
-                  "L.ltima_conex_o_final NOT LIKE '0000%'"]
+                  "L.ltima_conex_o_final NOT LIKE '0000%'",
+                  "NOT EXISTS (SELECT 1 FROM Acompanhamento_Clientes"
+                  " WHERE contrato_id = C.ID AND snooze_ate IS NOT NULL AND snooze_ate > date('now'))"]
         params = []
 
         if city:
@@ -1457,7 +1459,12 @@ def api_behavior_bloqueio_manual():
             {having_clause}
         """
 
-        snooze_q = f"SELECT * FROM ({base_q}) WHERE (snooze_ate = '' OR snooze_ate IS NULL OR snooze_ate <= date('now'))"
+        snooze_q = f"""SELECT * FROM ({base_q}) bq
+            WHERE NOT EXISTS (
+                SELECT 1 FROM Acompanhamento_Clientes
+                WHERE contrato_id = bq.contrato
+                  AND snooze_ate IS NOT NULL AND snooze_ate > date('now')
+            )"""
         all_p    = tuple(params) + tuple(having_params)
 
         total = conn.execute(f"SELECT COUNT(*) FROM ({snooze_q})", all_p).fetchone()[0]
