@@ -3549,96 +3549,79 @@ async function renderAnaliseVencimentoTab() {
 function _renderAnaliseVencimento(tabContent, result) {
     const { data, recommendation, best_dias, worst_dias } = result;
     const MAIN = new Set([5, 10, 15, 20, 23, 25]);
-
-    // helpers
-    const pctColor = (v) => {
-        if (v <= 1)  return '#16a34a';
-        if (v <= 3)  return '#ca8a04';
-        return '#dc2626';
-    };
-    const churnColor = (v) => {
-        if (v <= 6)  return '#16a34a';
-        if (v <= 9)  return '#ca8a04';
-        return '#dc2626';
-    };
-    const bar = (v, max, color) => {
-        const w = max > 0 ? Math.round(100 * v / max) : 0;
-        return `<div style="display:flex;align-items:center;gap:6px;">
-                  <div style="flex:1;background:#f3f4f6;border-radius:4px;height:8px;overflow:hidden;">
-                    <div style="width:${w}%;background:${color};height:100%;border-radius:4px;"></div>
-                  </div>
-                  <span style="font-size:0.75rem;min-width:36px;text-align:right;">${v}%</span>
-                </div>`;
-    };
-    const atrasoBar = (v, max) => {
-        const w = max > 0 ? Math.round(100 * v / max) : 0;
-        return `<div style="display:flex;align-items:center;gap:6px;">
-                  <div style="flex:1;background:#f3f4f6;border-radius:4px;height:8px;overflow:hidden;">
-                    <div style="width:${w}%;background:#6366f1;height:100%;border-radius:4px;"></div>
-                  </div>
-                  <span style="font-size:0.75rem;min-width:36px;text-align:right;">${v}d</span>
-                </div>`;
-    };
-
-    const maxChurn   = Math.max(...data.map(d => d.churn_pct    || 0));
-    const maxInadim  = Math.max(...data.map(d => d.inadimpl_pct || 0));
-    const maxAtraso  = Math.max(...data.map(d => d.media_dias_atraso || 0));
-    const mainData   = data.filter(d => MAIN.has(d.dia));
-
-    // KPI summary cards for main dates
     const bestSet  = new Set(best_dias);
     const worstSet = new Set(worst_dias);
 
+    const pctColor   = v => v <= 1 ? '#16a34a' : v <= 3 ? '#ca8a04' : '#dc2626';
+    const churnColor = v => v <= 6 ? '#16a34a' : v <= 9 ? '#ca8a04' : '#dc2626';
+
+    const miniBar = (v, max, color) => {
+        const w = max > 0 ? Math.min(100, Math.round(100 * v / max)) : 0;
+        return `<div style="display:flex;align-items:center;gap:5px;width:100%;">
+                  <div style="flex:1;background:#f3f4f6;border-radius:3px;height:6px;overflow:hidden;min-width:60px;">
+                    <div style="width:${w}%;background:${color};height:100%;border-radius:3px;"></div>
+                  </div>
+                  <span style="font-size:0.73rem;white-space:nowrap;min-width:30px;text-align:right;">${v}</span>
+                </div>`;
+    };
+
+    const maxChurn  = Math.max(...data.map(d => d.churn_pct        || 0));
+    const maxInadim = Math.max(...data.map(d => d.inadimpl_pct      || 0));
+    const maxAtraso = Math.max(...data.map(d => d.media_dias_atraso || 0));
+    const mainData  = data.filter(d => MAIN.has(d.dia));
+
+    // Cards — grade fixa 3 colunas para 6 datas ficarem em 2 linhas iguais
     const cards = mainData.map(d => {
         const isBest  = bestSet.has(d.dia);
         const isWorst = worstSet.has(d.dia);
-        const border  = isBest ? '2px solid #16a34a' : isWorst ? '2px solid #dc2626' : '1px solid #e5e7eb';
-        const badge   = isBest
-            ? `<span style="font-size:0.65rem;background:#dcfce7;color:#15803d;padding:2px 6px;border-radius:999px;font-weight:700;">✓ RECOMENDADO</span>`
+        const borderColor = isBest ? '#16a34a' : isWorst ? '#dc2626' : '#d1d5db';
+        const borderW     = (isBest || isWorst) ? '2px' : '1px';
+        const bgCard      = isBest ? '#f0fdf4' : isWorst ? '#fef2f2' : '#fff';
+        const badge = isBest
+            ? `<span style="font-size:0.62rem;background:#16a34a;color:#fff;padding:2px 7px;border-radius:999px;font-weight:700;white-space:nowrap;">✓ RECOMENDADO</span>`
             : isWorst
-            ? `<span style="font-size:0.65rem;background:#fee2e2;color:#b91c1c;padding:2px 6px;border-radius:999px;font-weight:700;">⚠ RISCO</span>`
-            : '';
-        return `<div style="border:${border};border-radius:10px;padding:14px 16px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.06);">
-                  <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-                    <span style="font-size:1.5rem;font-weight:800;color:#1e3a5f;">Dia ${d.dia}</span>
+            ? `<span style="font-size:0.62rem;background:#dc2626;color:#fff;padding:2px 7px;border-radius:999px;font-weight:700;white-space:nowrap;">⚠ RISCO</span>`
+            : `<span style="font-size:0.62rem;background:#e5e7eb;color:#6b7280;padding:2px 7px;border-radius:999px;font-weight:600;">NEUTRO</span>`;
+
+        const metric = (label, value, color) =>
+            `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #f3f4f6;">
+               <span style="font-size:0.72rem;color:#6b7280;">${label}</span>
+               <span style="font-size:0.9rem;font-weight:700;color:${color};">${value}</span>
+             </div>`;
+
+        return `<div style="border:${borderW} solid ${borderColor};border-radius:12px;padding:16px;background:${bgCard};box-shadow:0 1px 4px rgba(0,0,0,.06);">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                    <span style="font-size:1.6rem;font-weight:800;color:#1e3a5f;line-height:1;">Dia ${d.dia}</span>
                     ${badge}
                   </div>
-                  <div style="font-size:0.72rem;color:#6b7280;margin-bottom:4px;">${d.ativos.toLocaleString('pt-BR')} contratos ativos</div>
-                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
-                    <div>
-                      <div style="font-size:0.68rem;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;">Churn 12m</div>
-                      <div style="font-size:0.95rem;font-weight:700;color:${churnColor(d.churn_pct||0)};">${d.churn_pct||0}%</div>
-                    </div>
-                    <div>
-                      <div style="font-size:0.68rem;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;">Inadimplência</div>
-                      <div style="font-size:0.95rem;font-weight:700;color:${pctColor(d.inadimpl_pct||0)};">${d.inadimpl_pct||0}%</div>
-                    </div>
-                    <div style="grid-column:1/-1;">
-                      <div style="font-size:0.68rem;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;">Atraso médio no pagamento</div>
-                      <div style="font-size:0.95rem;font-weight:700;color:#6366f1;">${d.media_dias_atraso||0} dias</div>
-                    </div>
-                  </div>
+                  <div style="font-size:0.71rem;color:#9ca3af;margin-bottom:12px;">${d.ativos.toLocaleString('pt-BR')} contratos</div>
+                  ${metric('Churn 12m',    d.churn_pct    + '%', churnColor(d.churn_pct    || 0))}
+                  ${metric('Inadimplência', d.inadimpl_pct + '%', pctColor(d.inadimpl_pct   || 0))}
+                  ${metric('Atraso médio', (d.media_dias_atraso || 0) + ' dias', '#6366f1')}
                 </div>`;
     }).join('');
 
-    // Full table
+    // Tabela completa
     const tableRows = data.map(d => {
         const isBest  = bestSet.has(d.dia);
         const isWorst = worstSet.has(d.dia);
         const isMain  = MAIN.has(d.dia);
         const bg = isBest ? '#f0fdf4' : isWorst ? '#fef2f2' : isMain ? '#eff6ff' : '';
+        const badgeTd = isBest
+            ? ` <span style="font-size:0.58rem;background:#16a34a;color:#fff;padding:1px 5px;border-radius:3px;vertical-align:middle;">MELHOR</span>`
+            : isWorst
+            ? ` <span style="font-size:0.58rem;background:#dc2626;color:#fff;padding:1px 5px;border-radius:3px;vertical-align:middle;">RISCO</span>`
+            : '';
         return `<tr style="border-bottom:1px solid #f3f4f6;${bg ? `background:${bg};` : ''}">
-          <td style="padding:8px 12px;font-weight:${isMain?'700':'400'};color:#1e3a5f;">
-            Dia ${d.dia}
-            ${isBest ? ' <span style="font-size:0.6rem;background:#16a34a;color:#fff;padding:1px 5px;border-radius:3px;vertical-align:middle;">MELHOR</span>' : ''}
-            ${isWorst ? ' <span style="font-size:0.6rem;background:#dc2626;color:#fff;padding:1px 5px;border-radius:3px;vertical-align:middle;">RISCO</span>' : ''}
+          <td style="padding:8px 14px;font-weight:${isMain?'700':'400'};color:#1e3a5f;white-space:nowrap;">
+            Dia ${d.dia}${badgeTd}
           </td>
-          <td style="padding:8px 12px;text-align:right;">${d.ativos.toLocaleString('pt-BR')}</td>
-          <td style="padding:8px 12px;text-align:right;">${d.churn_12m}</td>
-          <td style="padding:8px 12px;min-width:120px;">${bar(d.churn_pct||0, maxChurn, churnColor(d.churn_pct||0))}</td>
-          <td style="padding:8px 12px;min-width:120px;">${bar(d.inadimpl_pct||0, maxInadim, pctColor(d.inadimpl_pct||0))}</td>
-          <td style="padding:8px 12px;min-width:110px;">${atrasoBar(d.media_dias_atraso||0, maxAtraso)}</td>
-          <td style="padding:8px 12px;text-align:right;font-weight:600;">${d.score}</td>
+          <td style="padding:8px 14px;text-align:right;font-variant-numeric:tabular-nums;">${d.ativos.toLocaleString('pt-BR')}</td>
+          <td style="padding:8px 14px;text-align:right;font-variant-numeric:tabular-nums;">${d.churn_12m}</td>
+          <td style="padding:8px 14px;min-width:130px;">${miniBar((d.churn_pct||0) + '%', maxChurn, churnColor(d.churn_pct||0))}</td>
+          <td style="padding:8px 14px;min-width:130px;">${miniBar((d.inadimpl_pct||0) + '%', maxInadim, pctColor(d.inadimpl_pct||0))}</td>
+          <td style="padding:8px 14px;min-width:110px;">${miniBar((d.media_dias_atraso||0) + 'd', maxAtraso, '#6366f1')}</td>
+          <td style="padding:8px 14px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;">${d.score}</td>
         </tr>`;
     }).join('');
 
@@ -3646,38 +3629,35 @@ function _renderAnaliseVencimento(tabContent, result) {
     const content = document.getElementById('av-content');
     content.style.display = '';
     content.innerHTML = `
-      <!-- Recommendation box -->
-      <div style="background:linear-gradient(135deg,#1e3a5f,#2563eb);color:#fff;border-radius:12px;padding:18px 22px;margin-bottom:24px;">
-        <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:.08em;opacity:.7;margin-bottom:6px;">💡 Recomendação para o seu negócio</div>
-        <p style="margin:0;font-size:0.9rem;line-height:1.5;">${recommendation}</p>
+      <div style="background:#1e3a5f;color:#fff;border-radius:12px;padding:18px 22px;margin-bottom:28px;">
+        <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:.1em;opacity:.6;margin-bottom:7px;">💡 Recomendação para o seu negócio</div>
+        <p style="margin:0;font-size:0.88rem;line-height:1.6;">${recommendation}</p>
       </div>
 
-      <!-- Cards grid (main dates only) -->
-      <h3 style="font-size:0.8rem;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.06em;margin:0 0 12px;">Suas datas atuais</h3>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px;margin-bottom:28px;">
+      <h3 style="font-size:0.75rem;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.07em;margin:0 0 14px;">Suas datas atuais</h3>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:32px;">
         ${cards}
       </div>
 
-      <!-- Full table -->
-      <h3 style="font-size:0.8rem;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.06em;margin:0 0 10px;">Análise completa por dia</h3>
-      <div style="overflow-x:auto;border-radius:8px;border:1px solid #e5e7eb;">
+      <h3 style="font-size:0.75rem;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.07em;margin:0 0 10px;">Análise completa por dia</h3>
+      <div style="overflow-x:auto;border-radius:10px;border:1px solid #e5e7eb;">
         <table style="width:100%;border-collapse:collapse;font-size:0.82rem;">
           <thead>
             <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
-              <th style="padding:10px 12px;text-align:left;font-weight:600;color:#374151;">Data</th>
-              <th style="padding:10px 12px;text-align:right;font-weight:600;color:#374151;">Ativos</th>
-              <th style="padding:10px 12px;text-align:right;font-weight:600;color:#374151;">Churn 12m</th>
-              <th style="padding:10px 12px;font-weight:600;color:#374151;">Taxa Churn</th>
-              <th style="padding:10px 12px;font-weight:600;color:#374151;">Inadimplência</th>
-              <th style="padding:10px 12px;font-weight:600;color:#374151;">Atraso médio</th>
-              <th style="padding:10px 12px;text-align:right;font-weight:600;color:#374151;">Score ↑</th>
+              <th style="padding:10px 14px;text-align:left;font-weight:600;color:#374151;">Data</th>
+              <th style="padding:10px 14px;text-align:right;font-weight:600;color:#374151;">Ativos</th>
+              <th style="padding:10px 14px;text-align:right;font-weight:600;color:#374151;">Churn 12m</th>
+              <th style="padding:10px 14px;font-weight:600;color:#374151;">Taxa Churn</th>
+              <th style="padding:10px 14px;font-weight:600;color:#374151;">Inadimplência</th>
+              <th style="padding:10px 14px;font-weight:600;color:#374151;">Atraso médio</th>
+              <th style="padding:10px 14px;text-align:right;font-weight:600;color:#374151;">Score ↑</th>
             </tr>
           </thead>
           <tbody>${tableRows}</tbody>
         </table>
       </div>
-      <p style="margin-top:8px;font-size:0.72rem;color:#9ca3af;">
-        Score = menor é melhor (50% churn + 30% inadimplência + 20% atraso). Datas destacadas em azul são as suas datas atuais.
+      <p style="margin-top:8px;font-size:0.7rem;color:#9ca3af;">
+        Score menor = melhor (50% churn + 30% inadimplência + 20% atraso médio). Azul = suas datas atuais.
       </p>`;
 }
 
