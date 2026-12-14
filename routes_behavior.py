@@ -97,6 +97,7 @@ _TAB_ROUTE_KEYS = {
     '/lifecycle_risk':            'lifecycle_risk',
     '/plan_risk':                 'risco_plano',
     '/payment_profile':           'perfil_pagamento',
+    '/analise_vencimento':        'analise_vencimento',
     '/acompanhamento':            'acompanhamento',
     '/acompanhamento/all':        'acompanhamento',
     # /client_detail/<id> — sem restrição de aba, apenas módulo
@@ -1498,6 +1499,122 @@ def api_behavior_bloqueio_manual():
     except Exception as e:
         current_app.logger.error(str(e))
         return jsonify({'error': 'Erro interno do servidor.'}), 500
+    finally:
+        if conn: conn.close()
+
+
+@behavior_bp.route('/analise_vencimento')
+def api_behavior_analise_vencimento():
+    conn = get_db()
+    try:
+        rows = conn.execute("""
+            WITH DiaFreq AS (
+                SELECT
+                    CAST(ID_contrato_recorrente AS INTEGER) AS cid,
+                    CAST(strftime('%d', Vencimento) AS INTEGER) AS dia,
+                    COUNT(*) AS freq
+                FROM Contas_a_Receber
+                WHERE Vencimento IS NOT NULL AND Vencimento NOT LIKE '0000%'
+                GROUP BY CAST(ID_contrato_recorrente AS INTEGER),
+                         CAST(strftime('%d', Vencimento) AS INTEGER)
+            ),
+            ContratoDia AS (
+                SELECT df1.cid,
+                       COALESCE(C.Dia_fixo_do_vencimento, df1.dia) AS dia
+                FROM DiaFreq df1
+                LEFT JOIN Contratos C ON C.ID = df1.cid
+                WHERE df1.freq = (SELECT MAX(df2.freq) FROM DiaFreq df2 WHERE df2.cid = df1.cid)
+                GROUP BY df1.cid
+            ),
+            ContratosAgrup AS (
+                SELECT
+                    CD.dia,
+                    SUM(CASE WHEN C.Status_contrato = 'Ativo'   THEN 1 ELSE 0 END) AS ativos,
+                    SUM(CASE WHEN C.Status_contrato = 'Inativo'
+                              AND C.Data_cancelamento >= date('now','-12 months')
+                              AND C.Data_cancelamento NOT LIKE '0000%'
+                         THEN 1 ELSE 0 END)                                         AS churn_12m,
+                    SUM(CASE WHEN C.Status_contrato = 'Inativo'
+                              AND CAST(C.Motivo_cancelamento AS INTEGER) IN (4,12)
+                              AND C.Data_cancelamento >= date('now','-12 months')
+                              AND C.Data_cancelamento NOT LIKE '0000%'
+                         THEN 1 ELSE 0 END)                                         AS churn_financ_12m
+                FROM ContratoDia CD
+                JOIN Contratos C ON C.ID = CD.cid
+                GROUP BY CD.dia
+            ),
+            Inadimplencia AS (
+                SELECT
+                    CAST(strftime('%d', CR.Vencimento) AS INTEGER) AS dia,
+                    COUNT(*) AS total_fat,
+                    SUM(CASE WHEN CR.Status = 'A receber' AND CR.Vencimento < date('now')
+                             THEN 1 ELSE 0 END)                                     AS vencidas,
+                    ROUND(100.0 * SUM(CASE WHEN CR.Status = 'A receber' AND CR.Vencimento < date('now')
+                                           THEN 1 ELSE 0 END)
+                          / NULLIF(COUNT(*), 0), 1)                                 AS pct_inadim,
+                    ROUND(AVG(
+                        CASE WHEN CR.Status = 'Recebido'
+                              AND CR.Data_pagamento > CR.Vencimento
+                              AND CR.Data_pagamento NOT LIKE '0000%'
+                             THEN CAST(julianday(CR.Data_pagamento) - julianday(CR.Vencimento) AS INTEGER)
+                        END
+                    ), 1)                                                            AS media_dias_atraso
+                FROM Contas_a_Receber CR
+                JOIN Contratos C ON C.ID = CAST(CR.ID_contrato_recorrente AS INTEGER)
+                WHERE C.Status_contrato = 'Ativo'
+                  AND CR.Vencimento IS NOT NULL AND CR.Vencimento NOT LIKE '0000%'
+                GROUP BY dia
+            )
+            SELECT
+                CA.dia,
+                CA.ativos,
+                CA.churn_12m,
+                CA.churn_financ_12m,
+                ROUND(100.0 * CA.churn_12m / NULLIF(CA.ativos + CA.churn_12m, 0), 1) AS churn_pct,
+                COALESCE(I.pct_inadim, 0.0)       AS inadimpl_pct,
+                COALESCE(I.media_dias_atraso, 0.0) AS media_dias_atraso,
+                COALESCE(I.total_fat, 0)           AS total_faturas,
+                COALESCE(I.vencidas, 0)            AS faturas_vencidas
+            FROM ContratosAgrup CA
+            LEFT JOIN Inadimplencia I ON I.dia = CA.dia
+            WHERE CA.ativos >= 50
+            ORDER BY CA.dia
+        """).fetchall()
+
+        data = [dict(r) for r in rows]
+
+        def _score(r):
+            return (0.5 * (r['churn_pct'] or 0)
+                    + 0.3 * (r['inadimpl_pct'] or 0)
+                    + 0.2 * (r['media_dias_atraso'] or 0))
+
+        for d in data:
+            d['score'] = round(_score(d), 2)
+
+        MAIN = {5, 10, 15, 20, 23, 25}
+        main_sorted = sorted([d for d in data if d['dia'] in MAIN], key=lambda x: x['score'])
+        best  = main_sorted[:3]
+        worst = main_sorted[-2:]
+
+        def _fmt(lst):
+            return ', '.join(f"dia {d['dia']}" for d in lst)
+
+        recommendation = (
+            f"Para o seu negócio, as melhores datas de vencimento são {_fmt(best)} — "
+            f"combinam menor inadimplência e churn mais controlado. "
+            f"As datas com mais risco são {_fmt(worst)}: "
+            f"apresentam maior taxa de cancelamento ou inadimplência acima da média."
+        )
+
+        return jsonify({
+            'data':           data,
+            'recommendation': recommendation,
+            'best_dias':      [d['dia'] for d in best],
+            'worst_dias':     [d['dia'] for d in worst],
+        })
+    except Exception as e:
+        current_app.logger.error(str(e))
+        return jsonify({'error': str(e)}), 500
     finally:
         if conn: conn.close()
 
