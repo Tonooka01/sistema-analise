@@ -3547,7 +3547,7 @@ async function renderAnaliseVencimentoTab() {
 }
 
 function _renderAnaliseVencimento(tabContent, result) {
-    const { data, recommendation, best_dias, worst_dias } = result;
+    const { data, recommendation, best_dias, worst_dias, suggested_dias = [], suggested_detail = [] } = result;
     const MAIN = new Set([5, 10, 15, 20, 23, 25]);
     const bestSet  = new Set(best_dias);
     const worstSet = new Set(worst_dias);
@@ -3625,6 +3625,34 @@ function _renderAnaliseVencimento(tabContent, result) {
         </tr>`;
     }).join('');
 
+    // Seção de sugestões de novos dias
+    const suggestSection = suggested_detail.length > 0 ? (() => {
+        const suggestedCards = suggested_detail.map(d => {
+            const metric = (label, value, color) =>
+                `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #f3f4f6;">
+                   <span style="font-size:0.72rem;color:#6b7280;">${label}</span>
+                   <span style="font-size:0.88rem;font-weight:700;color:${color};">${value}</span>
+                 </div>`;
+            return `<div style="border:1px dashed #2563eb;border-radius:12px;padding:14px 16px;background:#eff6ff;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                        <span style="font-size:1.4rem;font-weight:800;color:#1e3a5f;">Dia ${d.dia}</span>
+                        <span style="font-size:0.62rem;background:#2563eb;color:#fff;padding:2px 7px;border-radius:999px;font-weight:700;">+ CANDIDATO</span>
+                      </div>
+                      <div style="font-size:0.71rem;color:#9ca3af;margin-bottom:10px;">${d.ativos.toLocaleString('pt-BR')} contratos</div>
+                      ${metric('Churn 12m',     d.churn_pct    + '%', churnColor(d.churn_pct    || 0))}
+                      ${metric('Inadimplência',  d.inadimpl_pct + '%', pctColor(d.inadimpl_pct   || 0))}
+                      ${metric('Atraso médio',  (d.media_dias_atraso || 0) + ' dias', '#6366f1')}
+                    </div>`;
+        }).join('');
+        const cols = suggested_detail.length === 1 ? '1fr' :
+                     suggested_detail.length === 2 ? 'repeat(2,1fr)' : 'repeat(3,1fr)';
+        return `<div style="margin-bottom:32px;">
+          <h3 style="font-size:0.75rem;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.07em;margin:0 0 6px;">Sugestão de novos dias</h3>
+          <p style="font-size:0.78rem;color:#6b7280;margin:0 0 12px;">Dias não utilizados atualmente com melhor desempenho entre os contratos existentes.</p>
+          <div style="display:grid;grid-template-columns:${cols};gap:14px;">${suggestedCards}</div>
+        </div>`;
+    })() : '';
+
     document.getElementById('av-loading').style.display = 'none';
     const content = document.getElementById('av-content');
     content.style.display = '';
@@ -3638,6 +3666,8 @@ function _renderAnaliseVencimento(tabContent, result) {
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:32px;">
         ${cards}
       </div>
+
+      ${suggestSection}
 
       <h3 style="font-size:0.75rem;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.07em;margin:0 0 10px;">Análise completa por dia</h3>
       <div style="overflow-x:auto;border-radius:10px;border:1px solid #e5e7eb;">

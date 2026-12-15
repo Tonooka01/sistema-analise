@@ -1596,21 +1596,37 @@ def api_behavior_analise_vencimento():
         best  = main_sorted[:3]
         worst = main_sorted[-2:]
 
+        # Dias fora do portfólio atual com volume mínimo para ser estatisticamente relevante
+        MIN_ATIVOS = 15
+        candidates = sorted(
+            [d for d in data if d['dia'] not in MAIN and d['ativos'] >= MIN_ATIVOS],
+            key=lambda x: x['score']
+        )
+        suggested = candidates[:3]  # top 3 candidatos
+
         def _fmt(lst):
             return ', '.join(f"dia {d['dia']}" for d in lst)
+
+        suggestion_txt = (
+            f" Caso queira expandir seu portfólio de datas, os dias {_fmt(suggested)} "
+            f"apresentam desempenho acima da média entre os dias não utilizados atualmente."
+        ) if suggested else ''
 
         recommendation = (
             f"Para o seu negócio, as melhores datas de vencimento são {_fmt(best)} — "
             f"combinam menor inadimplência e churn mais controlado. "
             f"As datas com mais risco são {_fmt(worst)}: "
             f"apresentam maior taxa de cancelamento ou inadimplência acima da média."
+            f"{suggestion_txt}"
         )
 
         return jsonify({
-            'data':           data,
-            'recommendation': recommendation,
-            'best_dias':      [d['dia'] for d in best],
-            'worst_dias':     [d['dia'] for d in worst],
+            'data':             data,
+            'recommendation':   recommendation,
+            'best_dias':        [d['dia'] for d in best],
+            'worst_dias':       [d['dia'] for d in worst],
+            'suggested_dias':   [d['dia'] for d in suggested],
+            'suggested_detail': suggested,
         })
     except Exception as e:
         current_app.logger.error(str(e))
