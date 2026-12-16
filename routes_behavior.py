@@ -1577,7 +1577,7 @@ def api_behavior_analise_vencimento():
                 COALESCE(I.vencidas, 0)            AS faturas_vencidas
             FROM ContratosAgrup CA
             LEFT JOIN Inadimplencia I ON I.dia = CA.dia
-            WHERE CA.ativos >= 50
+            WHERE CA.ativos >= 1
             ORDER BY CA.dia
         """).fetchall()
 
@@ -1596,37 +1596,64 @@ def api_behavior_analise_vencimento():
         best  = main_sorted[:3]
         worst = main_sorted[-2:]
 
-        # Dias fora do portfólio atual com volume mínimo para ser estatisticamente relevante
-        MIN_ATIVOS = 15
-        candidates = sorted(
-            [d for d in data if d['dia'] not in MAIN and d['ativos'] >= MIN_ATIVOS],
-            key=lambda x: x['score']
-        )
-        suggested = candidates[:3]  # top 3 candidatos
+        MIN_AMOSTRA = 30
+        n_ref = len(main_sorted)
+        media = {
+            'score':   sum(d['score'] for d in main_sorted) / n_ref,
+            'churn':   sum(d['churn_pct'] or 0 for d in main_sorted) / n_ref,
+            'inadim':  sum(d['inadimpl_pct'] or 0 for d in main_sorted) / n_ref,
+            'atraso':  sum(d['media_dias_atraso'] or 0 for d in main_sorted) / n_ref,
+        }
+
+        def _indicadores(d):
+            return (f"churn {d['churn_pct'] or 0}% (carteira {media['churn']:.1f}%), "
+                    f"inadimplência {d['inadimpl_pct']}% (carteira {media['inadim']:.1f}%), "
+                    f"atraso médio {d['media_dias_atraso']} dias (carteira {media['atraso']:.1f})")
+
+        fora = sorted([d for d in data if d['dia'] not in MAIN], key=lambda x: x['dia'])
+        for d in fora:
+            if d['ativos'] < MIN_AMOSTRA:
+                d['status'] = 'amostra_pequena'
+                d['motivo'] = (f"Dia {d['dia']}: só {d['ativos']} contrato(s) ativo(s), amostra pequena demais "
+                               f"para recomendar. Indicadores: {_indicadores(d)}.")
+            elif d['score'] < media['score']:
+                d['status'] = 'candidato'
+                d['motivo'] = f"Dia {d['dia']}: melhor score que a média da carteira. {_indicadores(d)}."
+            else:
+                d['status'] = 'nao_recomendado'
+                d['motivo'] = f"Dia {d['dia']}: pior score que a média da carteira. {_indicadores(d)}."
+
+        candidatos = sorted([d for d in fora if d['status'] == 'candidato'], key=lambda x: x['score'])[:3]
+        com_dados = {d['dia'] for d in data}
+        sem_dados = [dia for dia in range(1, 32) if dia not in com_dados and dia not in MAIN]
 
         def _fmt(lst):
             return ', '.join(f"dia {d['dia']}" for d in lst)
 
-        suggestion_txt = (
-            f" Caso queira expandir seu portfólio de datas, os dias {_fmt(suggested)} "
-            f"apresentam desempenho acima da média entre os dias não utilizados atualmente."
-        ) if suggested else ''
+        if candidatos:
+            fora_txt = (f" Fora da sua lista, os dias {_fmt(candidatos)} têm volume suficiente e "
+                        f"indicadores melhores que a média da carteira.")
+        else:
+            fora_txt = (f" Nenhum dia fora da sua lista tem pelo menos {MIN_AMOSTRA} contratos ativos "
+                        f"para recomendação; os que têm dados estão detalhados abaixo.")
 
         recommendation = (
             f"Para o seu negócio, as melhores datas de vencimento são {_fmt(best)} — "
             f"combinam menor inadimplência e churn mais controlado. "
             f"As datas com mais risco são {_fmt(worst)}: "
             f"apresentam maior taxa de cancelamento ou inadimplência acima da média."
-            f"{suggestion_txt}"
+            f"{fora_txt}"
         )
 
         return jsonify({
-            'data':             data,
-            'recommendation':   recommendation,
-            'best_dias':        [d['dia'] for d in best],
-            'worst_dias':       [d['dia'] for d in worst],
-            'suggested_dias':   [d['dia'] for d in suggested],
-            'suggested_detail': suggested,
+            'data':           data,
+            'recommendation': recommendation,
+            'best_dias':      [d['dia'] for d in best],
+            'worst_dias':     [d['dia'] for d in worst],
+            'fora_da_lista':  fora,
+            'candidatos':     [d['dia'] for d in candidatos],
+            'sem_dados':      sem_dados,
+            'min_amostra':    MIN_AMOSTRA,
         })
     except Exception as e:
         current_app.logger.error(str(e))
