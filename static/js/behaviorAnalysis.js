@@ -3694,9 +3694,20 @@ function _renderAnaliseVencimento(tabContent, result) {
           <tbody>${tableRows}</tbody>
         </table>
       </div>
-      <p style="margin-top:8px;font-size:0.7rem;color:#9ca3af;">
-        Score menor = melhor (50% churn + 30% inadimplência + 20% atraso médio). Azul = suas datas atuais.
-      </p>`;
+      <details style="margin-top:14px;border:1px solid #e5e7eb;border-radius:10px;padding:12px 16px;background:#fff;">
+        <summary style="cursor:pointer;font-size:0.8rem;font-weight:700;color:#374151;">Como os números são calculados</summary>
+        <ul style="font-size:0.78rem;line-height:1.6;color:#374151;margin:12px 0 0;padding-left:18px;">
+          <li><strong>Dia do vencimento de cada contrato:</strong> o dia que mais aparece nas faturas do contrato. Se o contrato tiver o dia fixo preenchido, esse dia é usado.</li>
+          <li><strong>Ativos:</strong> contratos com status Ativo que vencem naquele dia.</li>
+          <li><strong>Churn 12m:</strong> cancelamentos dos últimos 12 meses ÷ (ativos + cancelados nos últimos 12 meses) × 100.</li>
+          <li><strong>Inadimplência:</strong> faturas em aberto (A receber) com vencimento anterior a hoje ÷ total de faturas daquele dia de vencimento × 100. Conta todo o histórico de faturas, inclusive as já pagas. A taxa é por fatura, não por cliente.</li>
+          <li><strong>Atraso médio:</strong> média de dias entre o vencimento e o pagamento, considerando só as faturas pagas após o vencimento.</li>
+          <li><strong>Score:</strong> 50% churn + 30% inadimplência + 20% atraso médio. Quanto menor, melhor.</li>
+          <li><strong>Carteira:</strong> média simples dos seis dias atuais, sem ponderar pelo volume de faturas.</li>
+          <li><strong>Amostra pequena:</strong> dias com menos de 30 contratos ativos não são recomendados, porque uma fatura a mais muda muito a taxa.</li>
+          <li><strong>Limite da análise:</strong> mostra correlação, não causa. Um dia com bom desempenho pode ter bom resultado por outros motivos, como o perfil dos clientes.</li>
+        </ul>
+      </details>`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
