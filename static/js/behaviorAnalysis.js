@@ -3568,6 +3568,7 @@ function _renderAnaliseVencimento(tabContent, result) {
     const maxChurn  = Math.max(...data.map(d => d.churn_pct        || 0));
     const maxInadim = Math.max(...data.map(d => d.inadimpl_pct      || 0));
     const maxAtraso = Math.max(...data.map(d => d.media_dias_atraso || 0));
+    const maxFin    = Math.max(...data.map(d => d.churn_financ_pct || 0));
     const mainData  = data.filter(d => MAIN.has(d.dia));
 
     // Cards — grade fixa 3 colunas para 6 datas ficarem em 2 linhas iguais
@@ -3596,6 +3597,7 @@ function _renderAnaliseVencimento(tabContent, result) {
                   </div>
                   <div style="font-size:0.71rem;color:#9ca3af;margin-bottom:12px;">${d.ativos.toLocaleString('pt-BR')} contratos</div>
                   ${metric('Churn 12m',    d.churn_pct    + '%', churnColor(d.churn_pct    || 0))}
+                  ${metric('Churn involuntário', (d.churn_financ_pct || 0) + '%', churnColor(d.churn_financ_pct || 0))}
                   ${metric('Inadimplência', d.inadimpl_pct + '%', pctColor(d.inadimpl_pct   || 0))}
                   ${metric('Atraso médio', (d.media_dias_atraso || 0) + ' dias', '#6366f1')}
                 </div>`;
@@ -3619,6 +3621,7 @@ function _renderAnaliseVencimento(tabContent, result) {
           <td style="padding:8px 14px;text-align:right;font-variant-numeric:tabular-nums;">${d.ativos.toLocaleString('pt-BR')}</td>
           <td style="padding:8px 14px;text-align:right;font-variant-numeric:tabular-nums;">${d.churn_12m}</td>
           <td style="padding:8px 14px;min-width:130px;">${miniBar((d.churn_pct||0) + '%', maxChurn, churnColor(d.churn_pct||0))}</td>
+          <td style="padding:8px 14px;min-width:130px;">${miniBar((d.churn_financ_pct||0) + '%', maxFin, churnColor(d.churn_financ_pct||0))}</td>
           <td style="padding:8px 14px;min-width:130px;">${miniBar((d.inadimpl_pct||0) + '%', maxInadim, pctColor(d.inadimpl_pct||0))}</td>
           <td style="padding:8px 14px;min-width:110px;">${miniBar((d.media_dias_atraso||0) + 'd', maxAtraso, '#6366f1')}</td>
           <td style="padding:8px 14px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;">${d.score}</td>
@@ -3645,6 +3648,7 @@ function _renderAnaliseVencimento(tabContent, result) {
                   </div>
                   <div style="font-size:0.71rem;color:#9ca3af;margin-bottom:10px;">${d.ativos.toLocaleString('pt-BR')} contrato(s) ativo(s)</div>
                   ${metric('Churn 12m',      (d.churn_pct || 0) + '%', churnColor(d.churn_pct || 0))}
+                  ${metric('Churn involuntário', (d.churn_financ_pct || 0) + '%', churnColor(d.churn_financ_pct || 0))}
                   ${metric('Inadimplência',  d.inadimpl_pct + '%', pctColor(d.inadimpl_pct || 0))}
                   ${metric('Atraso médio',   (d.media_dias_atraso || 0) + ' dias', '#6366f1')}
                   <p style="font-size:0.74rem;line-height:1.5;color:#374151;margin:10px 0 0;">${d.motivo}</p>
@@ -3686,6 +3690,7 @@ function _renderAnaliseVencimento(tabContent, result) {
               <th style="padding:10px 14px;text-align:right;font-weight:600;color:#374151;">Ativos</th>
               <th style="padding:10px 14px;text-align:right;font-weight:600;color:#374151;">Churn 12m</th>
               <th style="padding:10px 14px;font-weight:600;color:#374151;">Taxa Churn</th>
+              <th style="padding:10px 14px;font-weight:600;color:#374151;">Churn involuntário</th>
               <th style="padding:10px 14px;font-weight:600;color:#374151;">Inadimplência</th>
               <th style="padding:10px 14px;font-weight:600;color:#374151;">Atraso médio</th>
               <th style="padding:10px 14px;text-align:right;font-weight:600;color:#374151;">Score ↑</th>
@@ -3700,6 +3705,7 @@ function _renderAnaliseVencimento(tabContent, result) {
           <li><strong>Dia do vencimento de cada contrato:</strong> o dia que mais aparece nas faturas do contrato. Se o contrato tiver o dia fixo preenchido, esse dia é usado.</li>
           <li><strong>Ativos:</strong> contratos com status Ativo que vencem naquele dia.</li>
           <li><strong>Churn 12m:</strong> cancelamentos dos últimos 12 meses ÷ (ativos + cancelados nos últimos 12 meses) × 100.</li>
+          <li><strong>Churn involuntário:</strong> mesmo cálculo, mas só com cancelamentos por motivo financeiro (códigos 4 e 12 do motivo de cancelamento).</li>
           <li><strong>Inadimplência:</strong> faturas em aberto (A receber) com vencimento anterior a hoje ÷ total de faturas daquele dia de vencimento × 100. Conta todo o histórico de faturas, inclusive as já pagas. A taxa é por fatura, não por cliente.</li>
           <li><strong>Atraso médio:</strong> média de dias entre o vencimento e o pagamento, considerando só as faturas pagas após o vencimento.</li>
           <li><strong>Score:</strong> 50% churn + 30% inadimplência + 20% atraso médio. Quanto menor, melhor.</li>

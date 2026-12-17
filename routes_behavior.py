@@ -1571,6 +1571,7 @@ def api_behavior_analise_vencimento():
                 CA.churn_12m,
                 CA.churn_financ_12m,
                 ROUND(100.0 * CA.churn_12m / NULLIF(CA.ativos + CA.churn_12m, 0), 1) AS churn_pct,
+                ROUND(100.0 * CA.churn_financ_12m / NULLIF(CA.ativos + CA.churn_12m, 0), 1) AS churn_financ_pct,
                 COALESCE(I.pct_inadim, 0.0)       AS inadimpl_pct,
                 COALESCE(I.media_dias_atraso, 0.0) AS media_dias_atraso,
                 COALESCE(I.total_fat, 0)           AS total_faturas,
@@ -1603,10 +1604,12 @@ def api_behavior_analise_vencimento():
             'churn':   sum(d['churn_pct'] or 0 for d in main_sorted) / n_ref,
             'inadim':  sum(d['inadimpl_pct'] or 0 for d in main_sorted) / n_ref,
             'atraso':  sum(d['media_dias_atraso'] or 0 for d in main_sorted) / n_ref,
+            'fin':     sum(d['churn_financ_pct'] or 0 for d in main_sorted) / n_ref,
         }
 
         def _indicadores(d):
             return (f"churn {d['churn_pct'] or 0}% (carteira {media['churn']:.1f}%), "
+                    f"churn involuntário {d['churn_financ_pct'] or 0}% (carteira {media['fin']:.1f}%), "
                     f"inadimplência {d['inadimpl_pct']}% (carteira {media['inadim']:.1f}%), "
                     f"atraso médio {d['media_dias_atraso']} dias (carteira {media['atraso']:.1f})")
 
