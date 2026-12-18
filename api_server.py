@@ -347,6 +347,12 @@ limiter.exempt(app.view_functions['unm_bp.unm_root'])
 from routes_ixc_sync import start_weekly_scheduler
 start_weekly_scheduler(app)
 
+# Heartbeat de licença: bloqueia o app (503) quando a licença vence e passa a
+# carência; revalida em background. Dormente sem LICENCA_URL configurada.
+import licenca
+licenca.proteger_flask(app)
+licenca.iniciar_monitor()
+
 
 # ---------------------------------------------------------------------------
 # Inicialização

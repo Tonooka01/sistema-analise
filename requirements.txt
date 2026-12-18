@@ -12,4 +12,4 @@ openpyxl
 requests
 urllib3
 waitress
- 
+ cryptography>=42
