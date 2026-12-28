@@ -1512,6 +1512,12 @@ def api_behavior_sms_resumo():
         fim    = request.args.get('fim') or '9999-12-31'
         params = (inicio, fim)
 
+        tabela_existe = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='SMS_Log'"
+        ).fetchone()
+        if not tabela_existe:
+            return jsonify({'inicio': inicio, 'fim': None, 'por_template': [], 'por_dia': []})
+
         por_template = conn.execute("""
             SELECT COALESCE(Template, '(sem template)')                     AS template,
                    COUNT(*)                                                 AS total,
