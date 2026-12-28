@@ -98,6 +98,7 @@ _TAB_ROUTE_KEYS = {
     '/plan_risk':                 'risco_plano',
     '/payment_profile':           'perfil_pagamento',
     '/analise_vencimento':        'analise_vencimento',
+    '/sms_resumo':               'sms_log',
     '/acompanhamento':            'acompanhamento',
     '/acompanhamento/all':        'acompanhamento',
     # /client_detail/<id> — sem restrição de aba, apenas módulo
@@ -1499,6 +1500,49 @@ def api_behavior_bloqueio_manual():
     except Exception as e:
         current_app.logger.error(str(e))
         return jsonify({'error': 'Erro interno do servidor.'}), 500
+    finally:
+        if conn: conn.close()
+
+
+@behavior_bp.route('/sms_resumo')
+def api_behavior_sms_resumo():
+    conn = get_db()
+    try:
+        inicio = request.args.get('inicio') or '2026-12-01'
+        fim    = request.args.get('fim') or '9999-12-31'
+        params = (inicio, fim)
+
+        por_template = conn.execute("""
+            SELECT COALESCE(Template, '(sem template)')                     AS template,
+                   COUNT(*)                                                 AS total,
+                   SUM(CASE WHEN Status = 'S' THEN 1 ELSE 0 END)            AS status_s,
+                   SUM(CASE WHEN Status <> 'S' OR Status IS NULL THEN 1 ELSE 0 END) AS outros_status,
+                   COUNT(DISTINCT ID_cliente)                               AS clientes
+            FROM SMS_Log
+            WHERE date(Data_hora) BETWEEN ? AND ?
+            GROUP BY template
+            ORDER BY total DESC
+        """, params).fetchall()
+
+        por_dia = conn.execute("""
+            SELECT date(Data_hora)                          AS dia,
+                   COALESCE(Template, '(sem template)')     AS template,
+                   COUNT(*)                                 AS total
+            FROM SMS_Log
+            WHERE date(Data_hora) BETWEEN ? AND ?
+            GROUP BY dia, template
+            ORDER BY dia DESC, template
+        """, params).fetchall()
+
+        return jsonify({
+            'inicio':       inicio,
+            'fim':          fim if fim != '9999-12-31' else None,
+            'por_template': [dict(r) for r in por_template],
+            'por_dia':      [dict(r) for r in por_dia],
+        })
+    except Exception as e:
+        current_app.logger.error(str(e))
+        return jsonify({'error': str(e)}), 500
     finally:
         if conn: conn.close()
 

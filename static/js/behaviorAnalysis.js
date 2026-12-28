@@ -195,6 +195,9 @@ export function handleBehaviorTabChange(tabName) {
             case 'analise_vencimento':
                 renderAnaliseVencimentoTab();
                 break;
+            case 'sms_log':
+                renderSmsLogTab();
+                break;
             case 'motivos_canc':
                 renderMotivosCancTab();
                 break;
@@ -3515,6 +3518,89 @@ async function renderBloqueioManualTab() {
 // ─────────────────────────────────────────────────────────────────────────────
 // TAB: Análise de Vencimento
 // ─────────────────────────────────────────────────────────────────────────────
+async function renderSmsLogTab() {
+    const tabContent = document.getElementById('tab-content-sms_log');
+    if (!tabContent) return;
+    tabContent.innerHTML = `
+    <div style="padding:24px;max-width:960px;margin:0 auto;">
+      <h2 style="margin:0 0 4px;font-size:1.1rem;font-weight:700;color:#1e3a5f;">Envios de SMS (gateway do IXC)</h2>
+      <p style="margin:0 0 16px;font-size:0.8rem;color:#6b7280;">Dados desde 01/12/2026. Atualizados na sincronização diária às 05:00. Status S = sucesso.</p>
+      <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:18px;flex-wrap:wrap;">
+        <label style="font-size:0.78rem;color:#374151;">De<br><input type="date" id="sms-inicio" value="2026-12-01" style="padding:4px 6px;"></label>
+        <label style="font-size:0.78rem;color:#374151;">Até<br><input type="date" id="sms-fim" style="padding:4px 6px;"></label>
+        <button id="sms-filtrar" style="padding:6px 14px;border-radius:6px;border:1px solid #1e3a5f;background:#1e3a5f;color:#fff;font-size:0.8rem;cursor:pointer;">Filtrar</button>
+      </div>
+      <div id="sms-conteudo" style="font-size:0.85rem;color:#6b7280;">Carregando…</div>
+    </div>`;
+    document.getElementById('sms-filtrar').addEventListener('click', carregarSmsLog);
+    carregarSmsLog();
+}
+
+async function carregarSmsLog() {
+    const box = document.getElementById('sms-conteudo');
+    const inicio = document.getElementById('sms-inicio').value || '2026-12-01';
+    const fim    = document.getElementById('sms-fim').value;
+    box.textContent = 'Carregando…';
+    try {
+        const qs = new URLSearchParams({ inicio });
+        if (fim) qs.set('fim', fim);
+        const resp = await fetch(`${state.API_BASE_URL}/api/behavior/sms_resumo?${qs}`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const result = await resp.json();
+        if (result.error) throw new Error(result.error);
+
+        if (!result.por_template.length) {
+            box.textContent = 'Nenhum envio no período. Os dados aparecem após a primeira sincronização.';
+            return;
+        }
+
+        const th = 'padding:8px 12px;font-weight:600;color:#374151;';
+        const td = 'padding:8px 12px;font-variant-numeric:tabular-nums;';
+        const rowsTpl = result.por_template.map(r => `
+          <tr style="border-bottom:1px solid #f3f4f6;">
+            <td style="${td}font-weight:700;color:#1e3a5f;">${r.template}</td>
+            <td style="${td}text-align:right;">${r.total.toLocaleString('pt-BR')}</td>
+            <td style="${td}text-align:right;">${r.status_s.toLocaleString('pt-BR')}</td>
+            <td style="${td}text-align:right;">${r.outros_status.toLocaleString('pt-BR')}</td>
+            <td style="${td}text-align:right;">${r.clientes.toLocaleString('pt-BR')}</td>
+          </tr>`).join('');
+        const rowsDia = result.por_dia.map(r => `
+          <tr style="border-bottom:1px solid #f3f4f6;">
+            <td style="${td}">${r.dia}</td>
+            <td style="${td}">${r.template}</td>
+            <td style="${td}text-align:right;">${r.total.toLocaleString('pt-BR')}</td>
+          </tr>`).join('');
+
+        box.innerHTML = `
+          <h3 style="font-size:0.75rem;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.07em;margin:0 0 10px;">Por template</h3>
+          <div style="overflow-x:auto;border:1px solid #e5e7eb;border-radius:10px;margin-bottom:28px;">
+            <table style="width:100%;border-collapse:collapse;font-size:0.82rem;">
+              <thead><tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
+                <th style="${th}text-align:left;">Template</th>
+                <th style="${th}text-align:right;">Total</th>
+                <th style="${th}text-align:right;">Status S</th>
+                <th style="${th}text-align:right;">Outros status</th>
+                <th style="${th}text-align:right;">Clientes distintos</th>
+              </tr></thead>
+              <tbody>${rowsTpl}</tbody>
+            </table>
+          </div>
+          <h3 style="font-size:0.75rem;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.07em;margin:0 0 10px;">Por dia e template</h3>
+          <div style="overflow-x:auto;border:1px solid #e5e7eb;border-radius:10px;">
+            <table style="width:100%;border-collapse:collapse;font-size:0.82rem;">
+              <thead><tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
+                <th style="${th}text-align:left;">Dia</th>
+                <th style="${th}text-align:left;">Template</th>
+                <th style="${th}text-align:right;">Total</th>
+              </tr></thead>
+              <tbody>${rowsDia}</tbody>
+            </table>
+          </div>`;
+    } catch (e) {
+        box.innerHTML = `<span style="color:#b91c1c;">Erro ao carregar: ${e.message}</span>`;
+    }
+}
+
 async function renderAnaliseVencimentoTab() {
     const tabContent = document.getElementById('tab-content-analise_vencimento');
     if (!tabContent) return;

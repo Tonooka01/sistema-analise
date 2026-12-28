@@ -3,6 +3,7 @@ routes_ixc_sync.py
 Sincronização incremental e completa com a API do IXCsoft.
 """
 
+import re
 import sqlite3
 import threading
 import base64
@@ -986,6 +987,48 @@ def _sync_radacct(conn, token, log):
 
 # ── Sync principal ─────────────────────────────────────────────────────────────
 
+SMS_LOG_INICIO = '2026-12-01 00:00:00'
+
+
+def _sync_sms_log(conn, token, log, since=None):
+    inicio = since or SMS_LOG_INICIO
+    log.append(f"→ Log de SMS (desde {inicio})...")
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS SMS_Log (
+            ID                   INTEGER PRIMARY KEY,
+            Data_hora            TEXT,
+            Status               TEXT,
+            Template             TEXT,
+            ID_cliente           TEXT,
+            Gateway              TEXT,
+            ID_responsavel_envio TEXT
+        )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sms_log_data ON SMS_Log (Data_hora)")
+
+    records = _ixc_get('crm_sms_log', {
+        'qtype':     'crm_sms_log.data_hora',
+        'query':     inicio,
+        'oper':      '>=',
+        'sortname':  'crm_sms_log.data_hora',
+        'sortorder': 'asc',
+    }, token)
+
+    for r in records:
+        m = re.search(r'template=(\d+)', r.get('assunto') or '')
+        conn.execute("""
+            INSERT OR REPLACE INTO SMS_Log
+            (ID, Data_hora, Status, Template, ID_cliente, Gateway, ID_responsavel_envio)
+            VALUES (?,?,?,?,?,?,?)
+        """, (
+            r.get('id'), r.get('data_hora'), r.get('status'),
+            m.group(1) if m else None,
+            r.get('id_cliente'), r.get('gateway'), r.get('id_responsavel_envio')
+        ))
+
+    log.append(f"  ✅ {len(records)} envios de SMS")
+
+
 def _run_sync(app, token, mode='incremental', tables=None):
     """mode: 'incremental' ou 'full' | tables: lista de tabelas ou None para todas"""
     with app.app_context():
@@ -1012,6 +1055,7 @@ def _run_sync(app, token, mode='incremental', tables=None):
             ('equipamentos',   'Equipamentos',    lambda: _sync_equipamentos(conn, token, log)),
             ('plano_venda',    'Planos de Venda', lambda: _sync_plano_venda(conn, token, log)),
             ('radacct',        'Radius Acct',     lambda: _sync_radacct(conn, token, log)),
+            ('sms_log',        'Log de SMS',      lambda: _sync_sms_log(conn, token, log, since)),
         ]
 
         # Filtra só as tabelas selecionadas
